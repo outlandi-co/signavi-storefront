@@ -103,7 +103,11 @@ export default function EditStoreProduct() {
           lengthIn: String(product.shipping?.lengthIn ?? ""),
           widthIn: String(product.shipping?.widthIn ?? ""),
           heightIn: String(product.shipping?.heightIn ?? ""),
-          packagingType: product.shipping?.packagingType || "mailer",
+          packagingType: ["mailer", "box", "fragile", "oversized", "custom"].includes(
+            product.shipping?.packagingType
+          )
+            ? product.shipping.packagingType
+            : "mailer",
           shipSeparately: product.shipping?.shipSeparately === true
         })
 
