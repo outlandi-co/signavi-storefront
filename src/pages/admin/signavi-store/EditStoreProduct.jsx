@@ -30,6 +30,21 @@ export default function EditStoreProduct() {
   const [variants, setVariants] = useState([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [editShipping, setEditShipping] = useState(false)
+  const [existingShippingMode, setExistingShippingMode] = useState("")
+  const [existingCompatibilityMode, setExistingCompatibilityMode] = useState("combine")
+  const [shippingDraft, setShippingDraft] = useState({
+    weightOz: "",
+    lengthIn: "",
+    widthIn: "",
+    heightIn: "",
+    packagingType: "mailer",
+    shipSeparately: false
+  })
+
+  const updateShipping = (field, value) => {
+    setShippingDraft(prev => ({ ...prev, [field]: value }))
+  }
 
   useEffect(() => {
     let ignore = false
@@ -77,6 +92,20 @@ export default function EditStoreProduct() {
             ]
 
         setVariants(loadedVariants)
+
+        setExistingShippingMode(product.shipping?.mode || "")
+        setExistingCompatibilityMode(
+          product.shipping?.compatibilityMode ||
+          (product.shipping?.shipSeparately ? "separate" : "combine")
+        )
+        setShippingDraft({
+          weightOz: String(product.shipping?.weightOz ?? ""),
+          lengthIn: String(product.shipping?.lengthIn ?? ""),
+          widthIn: String(product.shipping?.widthIn ?? ""),
+          heightIn: String(product.shipping?.heightIn ?? ""),
+          packagingType: product.shipping?.packagingType || "mailer",
+          shipSeparately: product.shipping?.shipSeparately === true
+        })
 
       } catch (err) {
         console.error("❌ LOAD STORE PRODUCT ERROR:", err)
@@ -198,7 +227,7 @@ export default function EditStoreProduct() {
       formData.append("quantity", totalStock)
 
       formData.append("storefrontVisible", String(form.storefrontVisible))
-      formData.append("storefront", form.storefront || "signavi")
+      formData.append("storefront", "signavi_store")
       formData.append("salesChannel", "signavi_store")
       formData.append("active", String(form.active))
 
@@ -218,6 +247,35 @@ export default function EditStoreProduct() {
 
       formData.append("variants", JSON.stringify(cleanVariants))
 
+      if (editShipping && form.productType === "physical") {
+        const measurements = [
+          shippingDraft.weightOz,
+          shippingDraft.lengthIn,
+          shippingDraft.widthIn,
+          shippingDraft.heightIn
+        ]
+
+        if (measurements.some(value => !Number.isFinite(Number(value)) || Number(value) <= 0)) {
+          alert("Enter valid measured shipping dimensions and weight.")
+          return
+        }
+
+        formData.append("shipping", JSON.stringify({
+          mode: "product_measurements",
+          compatibilityMode: shippingDraft.shipSeparately
+            ? "separate"
+            : existingCompatibilityMode === "protected"
+              ? "protected"
+              : "combine",
+          weightOz: Number(shippingDraft.weightOz),
+          lengthIn: Number(shippingDraft.lengthIn),
+          widthIn: Number(shippingDraft.widthIn),
+          heightIn: Number(shippingDraft.heightIn),
+          packagingType: shippingDraft.packagingType,
+          shipSeparately: shippingDraft.shipSeparately
+        }))
+      }
+
       validVariants.forEach(variant => {
         ;(variant.newImages || []).forEach(file => {
           formData.append("images", file)
@@ -228,7 +286,7 @@ export default function EditStoreProduct() {
       })
 
       await api.patch(
-        `/products/${id}`,
+        `/products/${id}?storefront=signavi_store`,
         formData,
         {
           headers: {
@@ -345,6 +403,109 @@ export default function EditStoreProduct() {
             </label>
           </div>
         </section>
+
+        {form.productType === "physical" && (
+          <section style={section}>
+            <h2 style={sectionTitle}>Shipping Configuration</h2>
+            <p style={helper}>
+              Enter verified folded-product measurements for carrier shipping rates.
+              Existing shipping settings are preserved unless editing is enabled.
+            </p>
+
+            <p style={helper}>
+              Current shipping mode: {existingShippingMode || "Not configured"}
+            </p>
+
+            <label style={checkboxLabel}>
+              <input
+                type="checkbox"
+                checked={editShipping}
+                onChange={event => setEditShipping(event.target.checked)}
+              />
+              Configure measured-product shipping
+            </label>
+
+            {editShipping && (
+              <>
+                <label style={label}>
+                  Weight (ounces)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    required
+                    value={shippingDraft.weightOz}
+                    onChange={event => updateShipping("weightOz", event.target.value)}
+                    style={input}
+                  />
+                </label>
+
+                <label style={label}>
+                  Length (inches)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    required
+                    value={shippingDraft.lengthIn}
+                    onChange={event => updateShipping("lengthIn", event.target.value)}
+                    style={input}
+                  />
+                </label>
+
+                <label style={label}>
+                  Width (inches)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    required
+                    value={shippingDraft.widthIn}
+                    onChange={event => updateShipping("widthIn", event.target.value)}
+                    style={input}
+                  />
+                </label>
+
+                <label style={label}>
+                  Height (inches)
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    required
+                    value={shippingDraft.heightIn}
+                    onChange={event => updateShipping("heightIn", event.target.value)}
+                    style={input}
+                  />
+                </label>
+
+                <label style={label}>
+                  Packaging Type
+                  <select
+                    value={shippingDraft.packagingType}
+                    onChange={event => updateShipping("packagingType", event.target.value)}
+                    style={input}
+                  >
+                    <option value="mailer">Mailer</option>
+                    <option value="box">Box</option>
+                    <option value="fragile">Fragile</option>
+                    <option value="oversized">Oversized</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </label>
+
+                <label style={checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={shippingDraft.shipSeparately}
+                    onChange={event => updateShipping("shipSeparately", event.target.checked)}
+                  />
+                  Ship separately
+                </label>
+              </>
+            )}
+          </section>
+        )}
 
         <section style={section}>
           <div style={variantHeader}>
