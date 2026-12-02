@@ -256,6 +256,11 @@ export default function Cart() {
       return
     }
 
+    if (!selectedRate.raw?.shippingQuote) {
+      toast.error("Shipping quote is missing. Refresh shipping rates.")
+      return
+    }
+
     if (checkingOut) return
 
     // Block another submission after an existing purchase attempt.
@@ -377,7 +382,24 @@ export default function Cart() {
       }
       localStorage.setItem("lastOrderId", orderId)
 
-      const squareRes = await api.post(`/square/create-payment/${orderId}`)
+      const squareRes = await api.patch(
+        `/orders/${orderId}/checkout`,
+        {
+          shippingAddress: {
+            street1: customerInfo.street.trim(),
+            city: customerInfo.city.trim(),
+            state: customerInfo.state.trim(),
+            zip: customerInfo.zip.trim(),
+            country: customerInfo.country.trim() || "US"
+          },
+          shippingQuote: selectedRate.raw.shippingQuote
+        },
+        {
+          headers: {
+            "x-signavi-guest-checkout-token": checkoutToken
+          }
+        }
+      )
 
       const paymentUrl =
         squareRes.data?.paymentUrl ||
